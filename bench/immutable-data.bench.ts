@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { arch, cpus, platform } from 'node:os';
 import { join } from 'node:path';
+import { quickSort } from 'exsorted';
 import { createSearch } from '../src';
 
 const ROWS = 100_000;
@@ -67,7 +68,7 @@ const keys = [
   { name: 'role' as const, weight: 0.3 },
 ];
 
-const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const median = (xs: number[]): number => quickSort([...xs], (a, b) => a - b)[Math.floor(xs.length / 2)];
 
 function measure(): Sample {
   const data = makeData();

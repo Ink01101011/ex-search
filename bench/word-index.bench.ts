@@ -3,6 +3,7 @@
  * the index's memory, at 100k rows × 4 keys.
  *   pnpm exec tsx bench/word-index.bench.ts
  */
+import { quickSort } from 'exsorted';
 import { createSearch } from '../src';
 import { createKernel } from '../src/core/kernel';
 
@@ -39,7 +40,7 @@ function time(fn: () => unknown): number {
 }
 
 const typed = ['s', 'so', 'som', 'somc', 'somch', 'somcha', 'somchay', 'somchay j'];
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const median = (xs: number[]) => quickSort([...xs], (a, b) => a - b)[Math.floor(xs.length / 2)];
 
 for (let warm = 0; warm < 2; warm++) createSearch({ keys, fuzzyMode: 'word' }).setData(data.slice(0, 5000)).search('x');
 

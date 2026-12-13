@@ -47,6 +47,7 @@ Not measured: the Worker path in a browser, data where only some keys have a dic
 
 #### Internal
 
+- Every sort in the library now goes through [exsorted](https://www.npmjs.com/package/exsorted): the row indices of an unordered `within` are sorted with `countingSort` (a large subset) or `introSort` (a small one) instead of `TypedArray.prototype.sort`, and results whose scores differ by less than 1e-6 are put in order with `timSort` instead of `Array.prototype.sort`. Results are unchanged.
 - New README with a logo and a hero image; the long sections moved to `docs/` (guide, API reference, scoring, upgrading) and the per-version notes to `CHANGELOG.md`. `docs/img/build_images.py` draws the logo and the hero.
 
 Issues #29 and #30.

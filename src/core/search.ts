@@ -1,4 +1,4 @@
-import { radixSort, timSort } from 'exsorted';
+import { countingSort, introSort, radixSort, timSort } from 'exsorted';
 import type { SearchConfig, SearchResult, SearchOptions, SearchWithinOptions, SearchWithRows } from '../types';
 import { createKernel, type ColumnDict, type KernelConfig, type KernelHit, type WordIndex } from './kernel';
 
@@ -243,10 +243,27 @@ function toRows(within: ArrayLike<number> | null | undefined, nRows: number): Ui
   }
   if (ordered) return out.subarray(0, m);
 
-  const sorted = out.subarray(0, m).sort();
+  // The sorts of exsorted take a plain array.
+  const list: number[] = [];
+  for (let i = 0; i < m; i++) list.push(out[i]);
+  const sorted = sortRows(list, nRows);
   let u = 0;
-  for (let i = 0; i < m; i++) if (u === 0 || sorted[u - 1] !== sorted[i]) sorted[u++] = sorted[i];
-  return sorted.subarray(0, u);
+  for (let i = 0; i < m; i++) if (u === 0 || out[u - 1] !== sorted[i]) out[u++] = sorted[i];
+  return out.subarray(0, u);
+}
+
+// countingSort refuses a key range above this (exsorted's COUNTING_SORT_THRESHOLD_RANGE).
+const COUNTING_MAX_RANGE = 1_000_000;
+
+/**
+ * Sorts row indices (integers in `[0, nRows)`) ascending. A subset that is a
+ * large share of the data goes through countingSort, which is linear in
+ * `rows.length + nRows`; a small one through introSort, so that its cost does
+ * not grow with the size of the data.
+ */
+function sortRows(rows: number[], nRows: number): number[] {
+  if (nRows <= COUNTING_MAX_RANGE && nRows <= 16 * rows.length) return countingSort(rows);
+  return introSort(rows, (a, b) => a - b);
 }
 
 // ---------------------------------------------------------------------------
@@ -267,7 +284,8 @@ function sortDescending<H extends { score: number }>(results: H[], algorithm: 'r
       let j = i + 1;
       while (j < sorted.length && radixKey(sorted[j].score) === key) j++;
       if (j - i > 1) {
-        const run = sorted.slice(i, j).sort((a, b) => b.score - a.score);
+        // timSort is stable and linear on a run that is already in order.
+        const run = timSort(sorted.slice(i, j), (a, b) => b.score - a.score);
         for (let r = 0; r < run.length; r++) sorted[i + r] = run[r];
       }
       i = j;
