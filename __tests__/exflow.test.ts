@@ -22,19 +22,19 @@ const config = {
   threshold: 0.3,
 };
 
-describe('piping results into ex-flow (README section 6)', () => {
-  it('runs the README example and orders fullSequence by score descending', () => {
+describe('piping results into ex-flow (docs/guide.md)', () => {
+  it('runs the guide example and orders fullSequence by score descending', () => {
     const results = search(branches, 'siam', config);
     expect(results.map((r) => r.id)).toEqual(['a', 'b', 'c']);
 
-    // --- README example, verbatim ---
+    // --- docs/guide.md example, verbatim ---
     const flow = new ExFlow<Branch>({ priorityAscending: false });
     // oxlint-disable-next-line no-unused-vars -- score/fieldMatches are dropped on purpose
     for (const { exFlowPriority, score, fieldMatches, ...branch } of results) {
       flow.addEntity({ id: branch.id, data: branch, dependsOn: [], priority: exFlowPriority });
     }
     const plan = flow.resolveExecutionPlan();
-    // --- end README example ---
+    // --- end docs/guide.md example ---
 
     // Tie order between equal priorities is ex-flow's business, so assert the
     // id set and the non-increasing priority order, not an exact id sequence.
