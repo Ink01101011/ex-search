@@ -131,13 +131,19 @@ thread and the Worker run identical code.
 A key whose values repeat (a status, a city, a category) is scored once per
 distinct text instead of once per row. `ExSearch` builds the dictionaries on
 the first search after `setData` / `updateConfig`, for data of at least 1,024
-rows; the one-shot `search()` has none.
+rows; the one-shot `search()` has none. A row is a slot of the data that holds
+one: `null` and `undefined` slots are not counted.
 
 - **Build.** One pass reads each row once and gives every key a map from
   text to id. A key is dropped the moment it holds more than one distinct
   text per 16 rows (or more than 65,536), so a key of distinct texts costs a
-  fraction of the pass. What stays is one id per row (`Uint8Array` up to 256
-  distinct texts, `Uint16Array` above) and the list of distinct texts.
+  fraction of the pass. The limit is first taken from `data.length`, so that
+  a key can be dropped early, and applied again at the end to the rows that
+  were present. What stays is one id per slot (`Uint8Array` up to 256
+  distinct texts, `Uint16Array` above) and the list of distinct texts. Ids
+  are indexed by slot, which keeps the scoring loop free of a second lookup,
+  so data in which fewer than half of the slots hold a row gets no
+  dictionaries at all: the ids would mostly describe empty slots.
 - **Scoring.** For a cell of such a key the kernel still gets the cell's text
   and compares it with the text its id stands for. When they are the same,
   the type and score come from the dictionary: computed the first time a row
@@ -149,6 +155,15 @@ rows; the one-shot `search()` has none.
   `fuzzyMode`) stay the same. A caller that scores the rows in several
   `within` calls scores each text once; a call over a few rows scores only
   the texts those rows hold.
+- **`immutableData`.** With this option the dictionaries are `fixed`: the
+  kernel does not ask for the text of a cell of such a key and takes the text
+  of its id instead, so nothing is compared and a row whose keys all have a
+  dictionary is not read at all until it is a hit. Since no text is read to
+  tell that a row is missing, a missing row gets an id of its own whose text
+  is `undefined` (it does not count towards the limit of distinct texts). A
+  row past the ids (data that grew in place) has no id and is treated as
+  missing. The Worker's dictionaries are always `fixed`: the sender has
+  already settled which text each cell holds.
 - **Word mode.** A key with a dictionary has no entries in the word index.
   The words of a distinct text are found when that text is scored.
 - **Cost.** At 100,000 rows × 4 keys of 2–3 words (about 3,300 distinct
