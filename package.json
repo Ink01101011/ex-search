@@ -1,7 +1,7 @@
 {
   "name": "ex-search",
-  "version": "2.2.0",
-  "description": "Scoring-based fuzzy search with Myers Levenshtein distance and radix/tim sort ranking. Part of the ex-* ecosystem.",
+  "version": "2.3.0",
+  "description": "Ranked fuzzy search for arrays of objects: typo-tolerant, weighted per field, best match first. Browser and Node, React hooks, optional Web Worker.",
   "keywords": [
     "search",
     "fuzzy-search",

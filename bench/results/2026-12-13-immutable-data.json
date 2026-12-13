@@ -1,0 +1,37 @@
+{
+  "measured": "2026-12-13",
+  "setup": {
+    "rows": 100000,
+    "keys": 4,
+    "distinctTextsPerKey": 3244,
+    "queries": {
+      "fewHits": ["zomchxq", "jqidxe", "chiang mxq", "phukxtq", "ratchazimq", "bxxnmeq"],
+      "manyHits": ["somchey", "jaidee", "chiang mai", "phuket", "ratchasim", "boonmee"]
+    },
+    "statistic": "median of 5 processes; in each, the median of 30 warm searches per case",
+    "node": "v26.13.0",
+    "machine": "Apple M4 Pro, darwin arm64"
+  },
+  "results": {
+    "word.fewHits": {
+      "immutableDataOffMs": 9.2,
+      "immutableDataOnMs": 4.8,
+      "meanHitsPerQuery": 3981
+    },
+    "word.manyHits": {
+      "immutableDataOffMs": 11.8,
+      "immutableDataOnMs": 6.4,
+      "meanHitsPerQuery": 15159
+    },
+    "value.fewHits": {
+      "immutableDataOffMs": 6.9,
+      "immutableDataOnMs": 2.9,
+      "meanHitsPerQuery": 0
+    },
+    "value.manyHits": {
+      "immutableDataOffMs": 10.4,
+      "immutableDataOnMs": 4.8,
+      "meanHitsPerQuery": 9080
+    }
+  }
+}

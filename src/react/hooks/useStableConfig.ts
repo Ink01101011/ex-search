@@ -9,6 +9,7 @@ const SCALARS = [
   'sortAlgorithm',
   'useWorker',
   'fuzzyMode',
+  'immutableData',
 ] as const satisfies readonly Scalar[];
 // A new SearchConfig field fails typecheck here until it is added to SCALARS.
 type Exhaustive = Exclude<Scalar, (typeof SCALARS)[number]> extends never ? true : never;

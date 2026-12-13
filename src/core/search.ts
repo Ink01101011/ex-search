@@ -1,4 +1,4 @@
-import { radixSort, timSort } from 'exsorted';
+import { countingSort, introSort, radixSort, timSort } from 'exsorted';
 import type { SearchConfig, SearchResult, SearchOptions, SearchWithinOptions, SearchWithRows } from '../types';
 import { createKernel, type ColumnDict, type KernelConfig, type KernelHit, type WordIndex } from './kernel';
 
@@ -34,6 +34,15 @@ function toKernelConfig<T>(cfg: Required<SearchConfig<T>>): KernelConfig {
  * the same keys, so the order is the one ranking results gives.
  */
 function buildResults<T>(items: T[], hits: KernelHit[], algorithm: 'radix' | 'tim'): SearchWithRows<T> {
+  // With `immutableData` a row that was removed in place can still be scored
+  // from its ids: it is not a result.
+  let kept = 0;
+  for (let i = 0; i < hits.length; i++) {
+    if (items[i] == null) continue;
+    items[kept] = items[i];
+    hits[kept++] = hits[i];
+  }
+  hits.length = kept;
   // Ranking moves the hits, so while ranked each one carries its place in `items`.
   const n = hits.length;
   const dataRows = new Uint32Array(n);
@@ -70,10 +79,11 @@ type Row = Record<string | number | symbol, unknown> | null | undefined;
 /**
  * The kernel's view of `data`. The kernel asks for every key of a row before
  * it moves on, so the row is read once and kept: an index read of `data` may
- * not be free (a Proxy, an array-like with getters). `current()` is the row of
- * the last `getText`.
+ * not be free (a Proxy, an array-like with getters). `at(row)` is that row:
+ * the one kept when the last `getText` was for it, else read now (the kernel
+ * asks for no text of a row whose keys all have a fixed dictionary).
  */
-function rowReader<T>(data: T[], cfg: Required<SearchConfig<T>>): { getText: TextGetter; current: () => T } {
+function rowReader<T>(data: T[], cfg: Required<SearchConfig<T>>): { getText: TextGetter; at: (row: number) => T } {
   const names = cfg.keys.map((k) => k.name as string | number | symbol);
   let last = -1;
   let item: Row;
@@ -85,45 +95,85 @@ function rowReader<T>(data: T[], cfg: Required<SearchConfig<T>>): { getText: Tex
       }
       return item == null ? undefined : kernel.toText(item[names[key]]);
     },
-    current: () => item as T,
+    at: (row) => {
+      if (row !== last) {
+        last = row;
+        item = data[row] as Row;
+      }
+      return item as T;
+    },
   };
 }
 
 type Dicts = Array<ColumnDict | null> | null;
 
-// Data smaller than this is scored without dictionaries.
+// Data of fewer rows than this is scored without dictionaries.
 const DICT_MIN_ROWS = 1024;
 
 /**
  * Dictionary-encodes every key whose texts repeat: at most one distinct text
- * per 16 rows (and at most 65,536). A key that goes past that is dropped as
- * soon as it does, so a key of distinct texts costs a fraction of one pass.
+ * per 16 rows (and at most 65,536). Rows are the slots of `data` that hold
+ * one: a `null` / `undefined` slot is not a row. A key that goes past the
+ * limit for `data.length` rows is dropped as soon as it does, so a key of
+ * distinct texts costs a fraction of one pass; the limit for the rows really
+ * present is applied at the end. Ids are kept per slot, so there are no
+ * dictionaries at all when fewer than one slot in eight holds a row.
  * Reads each row once. Returns `null` when no key qualifies.
+ *
+ * With `immutableData` the dictionaries are `fixed` (see `ColumnDict`), and a
+ * missing row gets an id whose text is `undefined`, since no text is read to
+ * tell that it is missing. That id does not count towards the limit.
  */
 function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
   const n = data.length;
   if (n < DICT_MIN_ROWS) return null;
+  const fixed = cfg.immutableData;
   const names = cfg.keys.map((k) => k.name as string | number | symbol);
   const nKeys = names.length;
   const cap = Math.min(65536, n >>> 4);
-  const maps: Array<Map<string | null, number> | null> = [];
-  // Ids start as bytes and are widened when a key gets its 257th text.
-  const ids: Array<Uint8Array | Uint16Array | null> = [];
+  const maps: Array<Map<string | null | undefined, number> | null> = [];
+  // Ids start as bytes and are widened when a key gets its 257th text, and
+  // again at its 65,537th: the id of a missing row comes on top of the limit.
+  const ids: Array<ColumnDict['ids'] | null> = [];
+  const missingId: number[] = []; // per key, the id of a missing row (fixed dictionaries)
   for (let k = 0; k < nKeys; k++) {
     maps.push(new Map());
     ids.push(new Uint8Array(n));
+    missingId.push(-1);
   }
   let live = nKeys;
+  let present = 0;
+  let absent = 0;
+  let missing = 0; // 1 once a fixed dictionary holds the text of a missing row
   for (let r = 0; r < n && live > 0; r++) {
     const item = data[r] as Row;
-    if (item == null) continue;
+    if (item == null) {
+      // Data that is mostly empty slots gets no dictionaries: stop reading it.
+      if (++absent > n - n / 8) return null;
+      if (!fixed) continue;
+      missing = 1;
+      for (let k = 0; k < nKeys; k++) {
+        const map = maps[k];
+        if (map === null) continue;
+        let id = missingId[k];
+        if (id < 0) {
+          id = map.get(undefined) ?? map.size;
+          map.set(undefined, id);
+          missingId[k] = id;
+          if (id === 256 || id === 65536) ids[k] = widen(ids[k]!, id, n);
+        }
+        ids[k]![r] = id;
+      }
+      continue;
+    }
+    present++;
     for (let k = 0; k < nKeys; k++) {
       const map = maps[k];
       if (map === null) continue;
       const text = kernel.toText(item[names[k]]);
       let id = map.get(text);
       if (id === undefined) {
-        if (map.size === cap) {
+        if (text !== undefined && map.size - missing === cap) {
           maps[k] = null;
           ids[k] = null;
           live--;
@@ -131,13 +181,17 @@ function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
         }
         id = map.size;
         map.set(text, id);
-        if (id === 256) {
-          const wide = new Uint16Array(n);
-          wide.set(ids[k]!);
-          ids[k] = wide;
-        }
+        if (id === 256 || id === 65536) ids[k] = widen(ids[k]!, id, n);
       }
       ids[k]![r] = id;
+    }
+  }
+  if (live === 0 || present < DICT_MIN_ROWS || present < n / 8) return null;
+  const presentCap = Math.min(65536, present >>> 4);
+  for (let k = 0; k < nKeys; k++) {
+    if (maps[k] !== null && maps[k]!.size - missing > presentCap) {
+      maps[k] = null;
+      live--;
     }
   }
   if (live === 0) return null;
@@ -147,6 +201,7 @@ function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
     return {
       ids: ids[k]!,
       texts,
+      fixed,
       state: new Uint8Array(texts.length),
       scores: new Float64Array(texts.length),
       query: null,
@@ -155,6 +210,13 @@ function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
       mode: '',
     };
   });
+}
+
+/** The ids of a key in the next wider array, when `id` no longer fits. */
+function widen(ids: ColumnDict['ids'], id: number, n: number): ColumnDict['ids'] {
+  const wide = id === 256 ? new Uint16Array(n) : new Uint32Array(n);
+  wide.set(ids);
+  return wide;
 }
 
 function runSearch<T>(
@@ -174,7 +236,7 @@ function runSearch<T>(
     toKernelConfig(cfg),
     words,
     rows,
-    () => items.push(reader.current()),
+    (row) => items.push(reader.at(row)),
     dicts,
   );
   return buildResults(items, hits, cfg.sortAlgorithm);
@@ -213,10 +275,27 @@ function toRows(within: ArrayLike<number> | null | undefined, nRows: number): Ui
   }
   if (ordered) return out.subarray(0, m);
 
-  const sorted = out.subarray(0, m).sort();
+  // The sorts of exsorted take a plain array.
+  const list: number[] = [];
+  for (let i = 0; i < m; i++) list.push(out[i]);
+  const sorted = sortRows(list, nRows);
   let u = 0;
-  for (let i = 0; i < m; i++) if (u === 0 || sorted[u - 1] !== sorted[i]) sorted[u++] = sorted[i];
-  return sorted.subarray(0, u);
+  for (let i = 0; i < m; i++) if (u === 0 || out[u - 1] !== sorted[i]) out[u++] = sorted[i];
+  return out.subarray(0, u);
+}
+
+// countingSort refuses a key range above this (exsorted's COUNTING_SORT_THRESHOLD_RANGE).
+const COUNTING_MAX_RANGE = 1_000_000;
+
+/**
+ * Sorts row indices (integers in `[0, nRows)`) ascending. A subset that is a
+ * large share of the data goes through countingSort, which is linear in
+ * `rows.length + nRows`; a small one through introSort, so that its cost does
+ * not grow with the size of the data.
+ */
+function sortRows(rows: number[], nRows: number): number[] {
+  if (nRows <= COUNTING_MAX_RANGE && nRows <= 16 * rows.length) return countingSort(rows);
+  return introSort(rows, (a, b) => a - b);
 }
 
 // ---------------------------------------------------------------------------
@@ -237,7 +316,8 @@ function sortDescending<H extends { score: number }>(results: H[], algorithm: 'r
       let j = i + 1;
       while (j < sorted.length && radixKey(sorted[j].score) === key) j++;
       if (j - i > 1) {
-        const run = sorted.slice(i, j).sort((a, b) => b.score - a.score);
+        // timSort is stable and linear on a run that is already in order.
+        const run = timSort(sorted.slice(i, j), (a, b) => b.score - a.score);
         for (let r = 0; r < run.length; r++) sorted[i + r] = run[r];
       }
       i = j;
@@ -274,6 +354,7 @@ function normaliseConfig<T>(config: SearchConfig<T>): Required<SearchConfig<T>> 
     sortAlgorithm: config.sortAlgorithm ?? 'radix',
     useWorker: config.useWorker ?? false,
     fuzzyMode: config.fuzzyMode ?? 'value',
+    immutableData: config.immutableData ?? false,
   };
 }
 
@@ -530,23 +611,34 @@ export class ExSearch<T> {
     // as in the synchronous path. With `within`, only those rows are sent.
     // A key with a dictionary sends its distinct texts and one id per row
     // instead of one text per row; a cell that no longer holds the text of
-    // its id is sent as a text of its own.
+    // its id is sent as a text of its own. With `immutableData` the ids are
+    // sent as they are and no cell of such a key is read; a row is read only
+    // when some key has no dictionary, or when it is a hit.
     const dicts = this._dictionaries();
+    const fixed = cfg.immutableData && dicts !== null;
     const texts: Array<string | null | undefined> = [];
     const cols: WorkerPayload['cols'] = [];
+    let plain = 0; // keys sent as texts
     for (let k = 0; k < nKeys; k++) {
       const dict = dicts === null ? null : dicts[k];
-      cols.push(dict === null ? null : { ids: new Uint32Array(count), texts: dict.texts });
+      if (dict === null) plain++;
+      // All rows of a fixed dictionary: its own ids, copied by postMessage.
+      const ids = dict !== null && fixed && rows === null ? dict.ids : new Uint32Array(count);
+      cols.push(dict === null ? null : { ids, texts: dict.texts });
     }
+    const readRows = !fixed || plain > 0;
     const scored: T[] = []; // the rows as read, so results are built without reading them again
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && (readRows || rows !== null); i++) {
       const row = rows === null ? i : rows[i];
-      const item = data[row] as Record<string | number | symbol, unknown> | null | undefined;
-      scored.push(item as T);
+      const item = readRows ? (data[row] as Record<string | number | symbol, unknown> | null | undefined) : undefined;
+      if (readRows) scored.push(item as T);
       for (let k = 0; k < nKeys; k++) {
         const col = cols[k];
         if (col === null) {
           texts.push(item == null ? undefined : kernel.toText(item[names[k]]));
+        } else if (fixed) {
+          // A row past the ids (data that grew in place) is sent as a missing row.
+          if (rows !== null) col.ids[i] = row < dicts![k]!.ids.length ? dicts![k]!.ids[row] : NO_ROW;
         } else if (item == null) {
           col.ids[i] = NO_ROW;
         } else {
@@ -576,8 +668,9 @@ export class ExSearch<T> {
     // give it its data index.
     const items: T[] = [];
     for (const hit of hits) {
-      items.push(scored[hit.row]);
-      if (rows !== null) hit.row = rows[hit.row];
+      const sent = hit.row;
+      if (rows !== null) hit.row = rows[sent];
+      items.push(readRows ? scored[sent] : data[hit.row]);
     }
     return buildResults(items, hits, cfg.sortAlgorithm);
   }
@@ -606,8 +699,11 @@ interface WorkerPayload {
   nRows: number;
   normQuery: string;
   config: KernelConfig;
-  /** Per key: `null`, or its texts and the id of each sent row (`NO_ROW` for a null row). */
-  cols: Array<{ ids: Uint32Array; texts: Array<string | null> } | null>;
+  /**
+   * Per key: `null`, or its texts and the id of each sent row. A null row has
+   * the id `NO_ROW`, or with `immutableData` the id of the text `undefined`.
+   */
+  cols: Array<{ ids: ColumnDict['ids']; texts: ColumnDict['texts'] } | null>;
 }
 
 // Id of a row that is `null` or `undefined`: it has no text for any key.
@@ -724,6 +820,8 @@ function workerEntry(makeKernel: typeof createKernel) {
           : {
               ids: col.ids,
               texts: col.texts,
+              // The ids were settled by the sender: the text of an id is the cell's text.
+              fixed: true,
               state: new Uint8Array(col.texts.length),
               scores: new Float64Array(col.texts.length),
               query: null,
@@ -734,13 +832,10 @@ function workerEntry(makeKernel: typeof createKernel) {
       );
     }
     // Word mode finds words on the fly: each Worker serves a single search.
+    // Only the keys sent as texts are asked for; `NO_ROW` is past the texts of
+    // a dictionary, so a null row has the text `undefined`.
     const hits = k.scoreRows(
-      (row: number, key: number) => {
-        const dict = dicts[key];
-        if (dict === null) return texts[row * nPlain + slot[key]];
-        const id = dict.ids[row];
-        return id === 0xffffffff ? undefined : dict.texts[id];
-      },
+      (row: number, key: number) => texts[row * nPlain + slot[key]],
       nRows,
       normQuery,
       config,

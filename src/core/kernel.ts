@@ -50,7 +50,13 @@ export interface KernelConfig {
  */
 export interface ColumnDict {
   ids: Uint8Array | Uint16Array | Uint32Array;
-  texts: Array<string | null>;
+  /** `undefined` is the text of a missing row (a `fixed` dictionary gives such rows an id). */
+  texts: Array<string | null | undefined>;
+  /**
+   * When true the ids are taken as they are: a cell of this key is scored as
+   * the text of its id and `getText` is not called for it.
+   */
+  fixed: boolean;
   /** Per text: 0 when it is not scored for the current query, else 1 + the code of its match type. */
   state: Uint8Array;
   scores: Float64Array;
@@ -524,7 +530,13 @@ export function createKernel() {
    * the fly. `rows`, when given, lists the only rows to score (ascending,
    * unique, each `< nRows`); hits keep their original row index. `onHit`, when
    * given, is called once per hit, in the order of the returned hits, after
-   * the last `getText` of that row and before the first of the next one.
+   * the last `getText` of that row and before the first of the next one, with
+   * the row's index.
+   *
+   * `cols[key]`, when given, is the dictionary of that key. Unless it is
+   * `fixed`, a cell is scored from it only while `getText` still returns the
+   * text of its id. When it is `fixed`, `getText` is not called for that key
+   * and the text of the id is the cell's text (`undefined` for a missing row).
    */
   function scoreRows(
     getText: (row: number, key: number) => string | null | undefined,
@@ -533,7 +545,7 @@ export function createKernel() {
     config: KernelConfig,
     words: WordIndex | null,
     rows?: ArrayLike<number> | null,
-    onHit?: (() => void) | null,
+    onHit?: ((row: number) => void) | null,
     cols?: Array<ColumnDict | null> | null,
   ): KernelHit[] {
     const keys = config.keys;
@@ -592,24 +604,44 @@ export function createKernel() {
       let best = -Infinity;
 
       for (let k = 0; k < nKeys; k++) {
-        const raw = getText(r, k);
-        if (raw === undefined && k === 0) break;
+        const col = dicts[k];
+        let raw: string | null | undefined = null;
         let type = MATCH_NONE;
         let score = 0;
-        // The cell is scored from its dictionary when it still holds the text
-        // its id stands for; `keep` is where a freshly computed score goes.
-        const col = dicts[k];
+        // `known`: the score comes from the dictionary. `keep`: the id a
+        // freshly computed score is kept under.
         let known = false;
         let keep = -1;
-        if (col !== null) {
+        if (col !== null && col.fixed) {
+          // The id alone says what the cell holds. A scored id is never that
+          // of a missing row; a row past the ids has no text, like a missing one.
           const id = col.ids[r];
-          if (col.texts[id] === raw) {
-            const state = col.state[id];
-            if (state !== 0) {
-              type = TYPES[state - 1];
-              score = col.scores[id];
-              known = true;
+          const state = col.state[id];
+          if (state > 0) {
+            type = TYPES[state - 1];
+            score = col.scores[id];
+            known = true;
+          } else {
+            raw = col.texts[id];
+            if (raw === undefined) {
+              if (k === 0) break;
             } else keep = id;
+          }
+        } else {
+          raw = getText(r, k);
+          if (raw === undefined && k === 0) break;
+          // The cell is scored from its dictionary when it still holds the
+          // text its id stands for.
+          if (col !== null) {
+            const id = col.ids[r];
+            if (col.texts[id] === raw) {
+              const state = col.state[id];
+              if (state !== 0) {
+                type = TYPES[state - 1];
+                score = col.scores[id];
+                known = true;
+              } else keep = id;
+            }
           }
         }
 
@@ -794,7 +826,7 @@ export function createKernel() {
         });
       }
       hits.push({ row: r, best, score: total, fieldMatches });
-      if (onHit != null) onHit();
+      if (onHit != null) onHit(r);
     }
 
     return hits;
