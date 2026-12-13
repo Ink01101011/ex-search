@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-search/main/docs/img/hero-light.png">
-    <img src="https://raw.githubusercontent.com/Ink01101011/ex-search/main/docs/img/hero.png" alt="ex-search: the query somchai is checked against each field in four steps (exact, starts with, contains, fuzzy) and the rows come back ranked: Somchai, Somchai Jaidee, Khun Somchai, then Somchay Dee through the fuzzy check that forgives typos. Mali Srisuk does not match and is left out." width="100%">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-search/main/docs/img/logo-light.png">
+    <img src="https://raw.githubusercontent.com/Ink01101011/ex-search/main/docs/img/logo-dark.png" alt="ex-search logo: a magnifying glass holding three ranked bars, next to the name ex-search" width="320">
   </picture>
 </p>
 
@@ -49,7 +49,14 @@ for (const r of results) console.log(r.score.toFixed(2), r.fieldMatches[0].match
 // 0.47 fuzzy Somchay Dee        <- one letter off, still found
 ```
 
-The picture at the top shows this same run: five rows go in, four come back in order of how well they match, and `Mali Srisuk` is left out.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Ink01101011/ex-search/main/docs/img/how-it-works-light.png">
+    <img src="https://raw.githubusercontent.com/Ink01101011/ex-search/main/docs/img/how-it-works.png" alt="How ex-search works: the query somchai is checked against each field in four steps (exact, starts with, contains, fuzzy) and the rows come back ranked: Somchai, Somchai Jaidee, Khun Somchai, then Somchay Dee through the fuzzy check that forgives typos. Mali Srisuk does not match and is left out." width="100%">
+  </picture>
+</p>
+
+The diagram shows this same run: five rows go in, each field is checked in four steps, four rows come back in order of how well they match, and `Mali Srisuk` is left out. `fuzzyMode: 'word'` is what lets the one-letter typo in `Somchay Dee` match, because it compares the query with each word of a value.
 
 ## Quick start
 

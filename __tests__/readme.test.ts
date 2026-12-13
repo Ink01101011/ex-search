@@ -29,7 +29,7 @@ describe('README and guide examples', () => {
     expect(r3[0].fieldMatches.find((m) => m.key === 'name')?.matchType).toBe('fuzzy');
   });
 
-  // The sample under "See it work" in the README, and the rows of docs/img/hero.svg
+  // The sample under "See it work" in the README, and the rows of docs/img/how-it-works.svg
   // (docs/img/build_images.py): change all three together.
   it('README "See it work": four tiers rank four rows and the fifth is left out', () => {
     const people = [

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Draw the logo and the README hero image, each in a dark and a light theme.
+"""Draw the logo and the "how it works" diagram, each in a dark and a light theme.
 
     python3 docs/img/build_images.py
 
 Writes logo.svg (the mark on its own tile), logo-dark.svg / logo-light.svg
-(mark and wordmark), hero.svg (dark) / hero-light.svg and, when rsvg-convert
+(mark and wordmark), how-it-works.svg (dark) / how-it-works-light.svg and, when rsvg-convert
 is installed, a 2x PNG of each. Pages show the PNGs: an SVG in <img> loads no
-fonts of its own. The rows in the hero are the output of the sample in
+fonts of its own. The rows in the diagram are the output of the sample in
 __tests__/readme.test.ts; change both together. Standard library only.
 """
 import shutil
@@ -88,15 +88,13 @@ CHECKS = ["Exact", "Starts with", "Contains", "Fuzzy"]
 RANKED = [("Somchai", "exact"), ("Somchai Jaidee", "starts with"), ("Khun Somchai", "contains"), ("Somchay Dee", "fuzzy")]
 
 
-def hero(theme):
+def diagram(theme):
     t = THEMES[theme]
-    W, H = 1200, 560
-    top, bottom, row = 196, 500, 46
+    W, H = 1200, 470
+    top, bottom, row = 104, 408, 46
     p = [f'<rect width="{W}" height="{H}" fill="{t["bg"]}"/>']
-    p.append(mark(60, 36, 52, t["accent"], t["text"], t["accent"]))
-    p.append(wordmark(t, 124, 74, 34))
     headline = f'Finds the row even when a letter is wrong, <tspan fill="{t["accent"]}">best match first.</tspan>'
-    p.append(text(60, 138, headline, 30, t["text"], 700))
+    p.append(text(60, 62, headline, 30, t["text"], 700))
 
     def panel(x, w, title):
         p.append(f'<rect x="{x}" y="{top}" width="{w}" height="{bottom - top}" rx="14" fill="{t["panel"]}" stroke="{t["line"]}"/>')
@@ -139,9 +137,9 @@ def hero(theme):
     mid = (top + bottom) // 2
     p.append(arrow(t, 350, 400, mid))
     p.append(arrow(t, 740, 790, mid))
-    p.append(text(60, 538, "The first check that fits decides how high a row ranks. Rows and order are the output of a real run.", 15, t["grey"]))
+    p.append(text(60, 446, "The first check that fits decides how high a row ranks. Rows and order are the output of a real run.", 15, t["grey"]))
     label = (
-        "ex-search: the query somchai is checked against each field in four steps (exact, starts with, contains, "
+        "How ex-search works: the query somchai is checked against each field in four steps (exact, starts with, contains, "
         "fuzzy) and the rows come back ranked: Somchai, Somchai Jaidee, Khun Somchai, then Somchay Dee through the "
         "fuzzy check that forgives typos. Mali Srisuk does not match and is left out."
     )
@@ -153,8 +151,8 @@ def main():
         "logo.svg": logo_tile(),
         "logo-dark.svg": logo_wide("dark"),
         "logo-light.svg": logo_wide("light"),
-        "hero.svg": hero("dark"),
-        "hero-light.svg": hero("light"),
+        "how-it-works.svg": diagram("dark"),
+        "how-it-works-light.svg": diagram("light"),
     }
     rsvg = shutil.which("rsvg-convert")
     for name, content in files.items():
