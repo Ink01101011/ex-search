@@ -90,13 +90,15 @@ export interface SearchConfig<T> {
   useWorker?: boolean;
 
   /**
-   * A promise that no row is changed, added or removed in place between
-   * `setData` calls. `ExSearch` then scores a key of repeating values from
+   * A promise that no row is changed, added, removed or moved in place
+   * between `setData` calls. `ExSearch` then scores a key of repeating values from
    * the ids it kept at the first search, without reading that key's cells
    * again: a row is read only when it is a hit or has a key whose values do
-   * not repeat. If the promise is broken, a changed cell of such a key is
-   * still scored as the text it held, and a row added in place may not be
-   * found, until the next `setData`. Has no effect on the one-shot `search()`
+   * not repeat. If the promise is broken, results are wrong until the next
+   * `setData`: a changed cell of such a key is scored as the text it held, a
+   * row added in place may not be found, a row removed in place is left out,
+   * and after rows are moved in place (`sort`, `splice`) a search can return
+   * rows that do not match. Has no effect on the one-shot `search()`
    * or on data of fewer than 1 024 rows.
    * @default false
    */

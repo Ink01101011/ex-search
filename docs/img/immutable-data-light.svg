@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Bar chart: a warm fuzzyMode 'word' search over 100,000 rows × 4 keys of repeating values takes 9.4 ms by default and 4.8 ms with immutableData: true. By default a row edited in place is seen at once; with the option it is seen after the next setData.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Bar chart: a warm fuzzyMode 'word' search over 100,000 rows × 4 keys of repeating values takes 9.2 ms by default and 4.8 ms with immutableData: true. By default a row changed in place is seen at once; with the option, results are wrong after a change in place until the next setData.">
 <defs>
 <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter>
 <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
@@ -10,22 +10,22 @@
 <rect width="1200" height="675" fill="#FFFFFF"/>
 <g font-family="'Patrick Hand', 'Patrick Hand', 'Caveat', cursive">
 <text x="60" y="78" font-size="40" font-weight="700" fill="#1F2328">Same 100,000 rows. Same queries.</text>
-<text x="60" y="128" font-size="40" font-weight="700" fill="#0F766E">Promise the rows stay put: 9.4 ms becomes 4.8.</text>
+<text x="60" y="128" font-size="40" font-weight="700" fill="#0F766E">Promise the rows stay put: 9.2 ms becomes 4.8.</text>
 <g filter="url(#rough)" stroke-linecap="round">
 <line x1="140" y1="540" x2="1120" y2="540" stroke="#1F2328" stroke-width="3"/>
 <line x1="140" y1="540" x2="140" y2="215" stroke="#1F2328" stroke-width="3"/>
 <rect x="310" y="230" width="150" height="310" fill="url(#hatch-before)" stroke="#8C959F" stroke-width="4"/>
-<rect x="800" y="382" width="150" height="158" fill="url(#hatch-after)" stroke="#0F766E" stroke-width="4"/>
+<rect x="800" y="378" width="150" height="162" fill="url(#hatch-after)" stroke="#0F766E" stroke-width="4"/>
 </g>
-<text x="118" y="236" font-size="18" fill="#656D76" text-anchor="end">9.4</text>
+<text x="118" y="236" font-size="18" fill="#656D76" text-anchor="end">9.2</text>
 <text x="118" y="546" font-size="18" fill="#656D76" text-anchor="end">0</text>
 <text transform="translate(70 385) rotate(-90)" font-size="18" fill="#656D76" text-anchor="middle">ms per warm search (lower is better)</text>
-<text x="385" y="216" font-size="26" font-weight="700" fill="#656D76" text-anchor="middle">9.4</text>
+<text x="385" y="216" font-size="26" font-weight="700" fill="#656D76" text-anchor="middle">9.2</text>
 <text x="385" y="576" font-size="22" fill="#424A53" text-anchor="middle">default</text>
-<text x="385" y="600" font-size="15" fill="#656D76" text-anchor="middle">edits in place are seen</text>
-<text x="875" y="364" font-size="48" font-weight="700" fill="#0F766E" text-anchor="middle">4.8</text>
+<text x="385" y="600" font-size="15" fill="#656D76" text-anchor="middle">changes in place are seen</text>
+<text x="875" y="360" font-size="48" font-weight="700" fill="#0F766E" text-anchor="middle">4.8</text>
 <text x="875" y="576" font-size="22" fill="#0F766E" text-anchor="middle">immutableData: true</text>
-<text x="875" y="600" font-size="15" fill="#656D76" text-anchor="middle">edits wait for setData</text>
+<text x="875" y="600" font-size="15" fill="#656D76" text-anchor="middle">wrong results after a change in place</text>
 </g>
 <text x="60" y="652" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#656D76">word mode · 100k rows × 4 keys · Node 26.13 · M4 Pro · 2026-12-13 · bench/results/2026-12-13-immutable-data.json</text>
 <text x="1140" y="652" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800" fill="#1F2328" text-anchor="end">ex-<tspan fill="#0F766E">search</tspan></text>

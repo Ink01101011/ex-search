@@ -221,10 +221,10 @@ describe('immutableData (#29)', () => {
             expect(got).toEqual(searchWithRows(data, query, config));
             hits += got.rows.length;
           }
-          const within = [2999, 0, 9, 18, 5, 1500, 9, 1002];
-          expect(await engine.searchAsyncWithRows('siam', { within })).toEqual(
-            searchWithRows(data, 'siam', config, { within }),
-          );
+          const within = [2999, 0, 9, 18, 5, 1500, 9, 1002, ...Array.from({ length: 600 }, (_, i) => 3 * i)];
+          const narrowed = await engine.searchAsyncWithRows('siam', { within });
+          expect(narrowed).toEqual(searchWithRows(data, 'siam', config, { within }));
+          expect(narrowed.rows.length).toBeGreaterThan(20);
           expect(hits).toBeGreaterThan(1000);
         }
         expect(FakeWorker.all).toHaveLength(10);
@@ -240,6 +240,87 @@ describe('immutableData (#29)', () => {
       expect(results.length).toBeGreaterThan(0);
       expect([...c.reads.keys()].sort((a, b) => a - b)).toEqual([...rows].sort((a, b) => a - b));
       expect([...c.reads.values()].every((n) => n === 1)).toBe(true);
+    });
+
+    it('does not score a row added in place as the text of id 0 (narrowed call)', async () => {
+      const data = makeRows(8, false);
+      const engine = new ExSearch<Row>({ keys: KEYS, useWorker: true, immutableData: true }).setData(data);
+      const first = dictsOf(engine) ?? (engine.search('x'), dictsOf(engine)!);
+      const query = String(first[0]!.texts[0]);
+      data.push({ id: N, status: 'zzz', city: 'zzz', name: 'zzz', tag: 'zzz', n: -1 });
+      const within = [N, 1, 2, 3, 4, 6, 7, 8];
+      const got = await engine.searchAsyncWithRows(query, { within });
+      expect([...got.rows]).not.toContain(N);
+      expect(got).toEqual(engine.searchWithRows(query, { within }));
+      expect(got.rows.length).toBeGreaterThan(0);
+    });
+
+    it('returns no result for a row removed in place', async () => {
+      const data = makeRows(9, false);
+      const engine = new ExSearch<Row>({ keys: KEYS, useWorker: true, immutableData: true }).setData(data);
+      const before = engine.searchWithRows('activ');
+      const gone = before.rows[0];
+      data[gone] = null as unknown as Row;
+      for (const got of [engine.searchWithRows('activ'), await engine.searchAsyncWithRows('activ')]) {
+        expect([...got.rows]).not.toContain(gone);
+        expect(got.rows).toHaveLength(before.rows.length - 1);
+        expect(got.results.every((r) => typeof r.id === 'number')).toBe(true);
+      }
+    });
+  });
+
+  describe('ids at the limits', () => {
+    type One = { v: string };
+    const keys: SearchConfig<One>['keys'] = [{ name: 'v', weight: 1 }];
+    /** `texts` distinct values over `n` rows, with one missing row first or last. */
+    const rowsOf = (n: number, texts: number, missingFirst: boolean): One[] => {
+      const data: One[] = Array.from({ length: n }, (_, i) => ({ v: `t${i % texts}` }));
+      data[missingFirst ? 0 : n - 1] = null as unknown as One;
+      return data;
+    };
+
+    for (const missingFirst of [true, false]) {
+      it(`keeps 256 texts and a missing row ${missingFirst ? 'first' : 'last'} apart`, () => {
+        // 4,097 slots, 4,096 rows: exactly the 256 texts the limit allows, and the id of the missing row on top.
+        const data = rowsOf(4097, 256, missingFirst);
+        const engine = new ExSearch<One>({ keys, immutableData: true, fuzzyMaxDistance: 0 }).setData(data);
+        for (const query of ['t255', 't0', 't128']) {
+          expect(engine.searchWithRows(query)).toEqual(searchWithRows(data, query, { keys, fuzzyMaxDistance: 0 }));
+        }
+        const dict = dictsOf(engine)![0]!;
+        expect(dict.texts).toHaveLength(257);
+        expect(dict.ids).toBeInstanceOf(Uint16Array);
+        expect(engine.search('t255').length).toBeGreaterThan(10);
+      });
+    }
+
+    for (const missingFirst of [true, false]) {
+      it(`keeps 65,536 texts and a missing row ${missingFirst ? 'first' : 'last'} apart`, () => {
+        const n = 65536 * 16 + 1;
+        const data = rowsOf(n, 65536, missingFirst);
+        const engine = new ExSearch<One>({ keys, immutableData: true, fuzzyMaxDistance: 0, threshold: 1 }).setData(
+          data,
+        );
+        const last = engine.searchWithRows('t65535');
+        expect(last.rows).toHaveLength(16);
+        expect(last.results.every((r) => r.v === 't65535')).toBe(true);
+        expect(engine.searchWithRows('t0').rows).toHaveLength(16);
+        const dict = dictsOf(engine)![0]!;
+        expect(dict.texts).toHaveLength(65537);
+        expect(dict.ids).toBeInstanceOf(Uint32Array);
+      });
+    }
+
+    it('stops reading data that is mostly empty slots', () => {
+      const data = rowsOf(4000, 8, true);
+      for (let i = 0; i < 3600; i++) data[i] = null as unknown as One;
+      const c = counted(data);
+      const engine = new ExSearch<One>({ keys, immutableData: true }).setData(c.view);
+      expect(engine.search('t3').length).toBeGreaterThan(0);
+      expect(dictsOf(engine)).toBeNull();
+      // The search reads every slot once; the dictionary build gave up once seven in eight were empty.
+      const reads = [...c.reads.values()].reduce((a, b) => a + b, 0);
+      expect(reads).toBeLessThanOrEqual(4000 + 3501);
     });
   });
 });

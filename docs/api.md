@@ -81,7 +81,7 @@ class ExSearch<T> {
 ```typescript
 const controller = new AbortController();
 const pending = searcher.searchAsync('สยาม', { signal: controller.signal });
-controller.abort(); // pending rejects with an AbortError (name === 'AbortError')
+controller.abort(); // with a Worker running, pending rejects with an AbortError (name === 'AbortError')
 ```
 
 **Deployment notes** — the Worker is created from a `blob:` URL. A Content-Security-Policy must allow it with `worker-src blob:` (or `child-src blob:`), and pages that enforce Trusted Types block blob Workers. If the block makes `new Worker(...)` throw synchronously, `searchAsync` falls back to the synchronous path. If the browser instead reports the block later through an asynchronous Worker `error` event, `searchAsync` **rejects**; `useExSearchAsync` catches that rejection and falls back to the synchronous search itself. Behaviour differs between browsers, so if you call `searchAsync` directly under a restrictive CSP, handle the rejection (or allow `blob:` workers). Deno needs module Workers, which this release does not enable (unverified).
@@ -166,11 +166,11 @@ interface SearchKey<T> {
 
 **`caseSensitive`** — Applies to all four match tiers simultaneously.
 
-**`sortAlgorithm`** — `'radix'` is faster for large result sets (O(n)); `'tim'` is stable and preserves insertion order among ties (O(n log n)).
+**`sortAlgorithm`** — `'radix'` is faster for large result sets (O(n)); `'tim'` is O(n log n). Both keep the order of the data among results of the same score.
 
 **`useWorker`** — When `true`, `searchAsync()` delegates the entire scoring pipeline to a Web Worker. Has no effect in Node.js or when `Worker` is unavailable.
 
-**`immutableData`** — A promise that no row is changed, added or removed in place between `setData` calls. `ExSearch` then scores a key of repeating values from the ids it kept, without reading that key's cells again. If the promise is broken, results can be stale until the next `setData`. See [Data that is not changed in place](guide.md#data-that-is-not-changed-in-place--immutabledata).
+**`immutableData`** — A promise that no row is changed, added, removed or moved in place between `setData` calls. `ExSearch` then scores a key of repeating values from the ids it kept, without reading that key's cells again. If the promise is broken, results are wrong until the next `setData`: a changed cell is scored as the text it held, a row added in place may not be found, a row removed in place is left out, and after rows are moved in place (`sort`, `splice`, `reverse`) a search can return other rows than the ones that match. See [Data that is not changed in place](guide.md#data-that-is-not-changed-in-place--immutabledata).
 
 ---
 

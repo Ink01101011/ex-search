@@ -34,6 +34,15 @@ function toKernelConfig<T>(cfg: Required<SearchConfig<T>>): KernelConfig {
  * the same keys, so the order is the one ranking results gives.
  */
 function buildResults<T>(items: T[], hits: KernelHit[], algorithm: 'radix' | 'tim'): SearchWithRows<T> {
+  // With `immutableData` a row that was removed in place can still be scored
+  // from its ids: it is not a result.
+  let kept = 0;
+  for (let i = 0; i < hits.length; i++) {
+    if (items[i] == null) continue;
+    items[kept] = items[i];
+    hits[kept++] = hits[i];
+  }
+  hits.length = kept;
   // Ranking moves the hits, so while ranked each one carries its place in `items`.
   const n = hits.length;
   const dataRows = new Uint32Array(n);
@@ -108,7 +117,7 @@ const DICT_MIN_ROWS = 1024;
  * limit for `data.length` rows is dropped as soon as it does, so a key of
  * distinct texts costs a fraction of one pass; the limit for the rows really
  * present is applied at the end. Ids are kept per slot, so there are no
- * dictionaries at all when fewer than half of the slots hold a row.
+ * dictionaries at all when fewer than one slot in eight holds a row.
  * Reads each row once. Returns `null` when no key qualifies.
  *
  * With `immutableData` the dictionaries are `fixed` (see `ColumnDict`), and a
@@ -123,25 +132,45 @@ function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
   const nKeys = names.length;
   const cap = Math.min(65536, n >>> 4);
   const maps: Array<Map<string | null | undefined, number> | null> = [];
-  // Ids start as bytes and are widened when a key gets its 257th text.
-  const ids: Array<Uint8Array | Uint16Array | null> = [];
+  // Ids start as bytes and are widened when a key gets its 257th text, and
+  // again at its 65,537th: the id of a missing row comes on top of the limit.
+  const ids: Array<ColumnDict['ids'] | null> = [];
+  const missingId: number[] = []; // per key, the id of a missing row (fixed dictionaries)
   for (let k = 0; k < nKeys; k++) {
     maps.push(new Map());
     ids.push(new Uint8Array(n));
+    missingId.push(-1);
   }
   let live = nKeys;
   let present = 0;
+  let absent = 0;
   let missing = 0; // 1 once a fixed dictionary holds the text of a missing row
   for (let r = 0; r < n && live > 0; r++) {
     const item = data[r] as Row;
     if (item == null) {
+      // Data that is mostly empty slots gets no dictionaries: stop reading it.
+      if (++absent > n - n / 8) return null;
       if (!fixed) continue;
       missing = 1;
-    } else present++;
+      for (let k = 0; k < nKeys; k++) {
+        const map = maps[k];
+        if (map === null) continue;
+        let id = missingId[k];
+        if (id < 0) {
+          id = map.get(undefined) ?? map.size;
+          map.set(undefined, id);
+          missingId[k] = id;
+          if (id === 256 || id === 65536) ids[k] = widen(ids[k]!, id, n);
+        }
+        ids[k]![r] = id;
+      }
+      continue;
+    }
+    present++;
     for (let k = 0; k < nKeys; k++) {
       const map = maps[k];
       if (map === null) continue;
-      const text = item == null ? undefined : kernel.toText(item[names[k]]);
+      const text = kernel.toText(item[names[k]]);
       let id = map.get(text);
       if (id === undefined) {
         if (text !== undefined && map.size - missing === cap) {
@@ -152,16 +181,12 @@ function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
         }
         id = map.size;
         map.set(text, id);
-        if (id === 256) {
-          const wide = new Uint16Array(n);
-          wide.set(ids[k]!);
-          ids[k] = wide;
-        }
+        if (id === 256 || id === 65536) ids[k] = widen(ids[k]!, id, n);
       }
       ids[k]![r] = id;
     }
   }
-  if (live === 0 || present < DICT_MIN_ROWS || present < n / 2) return null;
+  if (live === 0 || present < DICT_MIN_ROWS || present < n / 8) return null;
   const presentCap = Math.min(65536, present >>> 4);
   for (let k = 0; k < nKeys; k++) {
     if (maps[k] !== null && maps[k]!.size - missing > presentCap) {
@@ -185,6 +210,13 @@ function buildDicts<T>(data: T[], cfg: Required<SearchConfig<T>>): Dicts {
       mode: '',
     };
   });
+}
+
+/** The ids of a key in the next wider array, when `id` no longer fits. */
+function widen(ids: ColumnDict['ids'], id: number, n: number): ColumnDict['ids'] {
+  const wide = id === 256 ? new Uint16Array(n) : new Uint32Array(n);
+  wide.set(ids);
+  return wide;
 }
 
 function runSearch<T>(
@@ -605,7 +637,8 @@ export class ExSearch<T> {
         if (col === null) {
           texts.push(item == null ? undefined : kernel.toText(item[names[k]]));
         } else if (fixed) {
-          if (rows !== null) col.ids[i] = dicts![k]!.ids[row];
+          // A row past the ids (data that grew in place) is sent as a missing row.
+          if (rows !== null) col.ids[i] = row < dicts![k]!.ids.length ? dicts![k]!.ids[row] : NO_ROW;
         } else if (item == null) {
           col.ids[i] = NO_ROW;
         } else {

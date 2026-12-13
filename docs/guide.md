@@ -77,17 +77,17 @@ const people = createSearch<Person>({
 people.search('Somchay'); // matches 'Somchai Jaidee' (distance 1 to the word 'Somchai')
 ```
 
-`ExSearch` splits each value into words once (on the first search after `setData` / `updateConfig`) and reuses the result for every keystroke, so a repeat query does no splitting. Words are kept as offsets into the value, not as strings: about 0.65 MB for 100 000 rows × 4 keys (400 000 words, about 1.6 bytes per value), against about 90 MB for one string array per value. A value that is a single word with no whitespace around it is not stored at all. Call `setData` again if you mutate items in place.
+`ExSearch` splits each value into words once (on the first search after `setData` / `updateConfig`) and reuses the result for every keystroke, so a repeat query does no splitting. Words are kept as offsets into the value, not as strings: about 0.65 MB for 100 000 rows × 4 keys (400 000 values, about 1.6 bytes per value), against about 90 MB for one string array per value. A value that is a single word with no whitespace around it is not stored at all. Call `setData` again if you mutate items in place.
 
 ### Repeated values
 
 When a key holds the same values again and again (a status, a city, a category), `ExSearch` scores each distinct value once per query instead of once per row. It finds such keys on the first search after `setData` / `updateConfig`, for data of at least 1 024 rows, and keeps one small id per row for them. Results are the same, and a value changed in place is still scored as what it now is. Nothing to configure; the one-shot `search()` does not do this.
 
-Rows are the slots of the data that hold one: a `null` or `undefined` slot is not a row. A key counts as repeating when it has at most one distinct value per 16 rows. The ids are kept per slot, so when fewer than half of the slots hold a row `ExSearch` keeps no ids at all and scores every row on its own.
+Rows are the slots of the data that hold one: a `null` or `undefined` slot is not a row. A key counts as repeating when it has at most one distinct value per 16 rows. The ids are kept per slot, so when fewer than one slot in eight holds a row `ExSearch` keeps no ids at all and scores every row on its own.
 
 ### Data that is not changed in place — `immutableData`
 
-By default every cell of a repeating key is still read and compared with the value its id stands for, which is what lets a search follow a row edited in place. If you never change, add or remove a row in place between `setData` calls, say so:
+By default every cell of a repeating key is still read and compared with the value its id stands for, which is what lets a search follow a row edited in place. If you never change, add, remove or move a row in place between `setData` calls, say so:
 
 ```typescript
 const searcher = createSearch<Order>({
@@ -99,9 +99,16 @@ const searcher = createSearch<Order>({
 }).setData(orders);
 ```
 
-A repeating key is then scored from its ids alone. A row is read only when it is a hit (to build the result) or when it has a key whose values do not repeat. On 100 000 rows × 4 repeating keys a warm `fuzzyMode: 'word'` search takes 4.8 ms instead of 9.4 ms (Node 26.13, Apple M4 Pro, `bench/results/2026-12-13-immutable-data.json`).
+A repeating key is then scored from its ids alone. A row is read only when it is a hit (to build the result) or when it has a key whose values do not repeat. On 100 000 rows × 4 repeating keys a warm `fuzzyMode: 'word'` search takes 4.8 ms instead of 9.2 ms (queries with about 4,000 hits each, Node 26.13, Apple M4 Pro, `bench/results/2026-12-13-immutable-data.json`).
 
-The cost is the promise. If a row is changed in place anyway, a repeating key is still scored as the value it held at the first search after `setData`, a row added in place may not be found, and the result object shows the row as it is now. Call `setData` again after any change. The option changes nothing for the one-shot `search()`, for data of fewer than 1 024 rows, or for keys whose values do not repeat. The React hooks pass it through.
+The cost is the promise, and breaking it gives wrong results, not only late ones:
+
+- A cell changed in place is still scored as the value it held at the first search after `setData`, while the result object shows the row as it is now.
+- A row added in place may not be found.
+- A row removed in place (set to `null`, or deleted) is left out of the results.
+- After rows are moved in place (`sort`, `reverse`, `splice`, `shift`), each slot is scored as the row that was there before, so a search returns rows that do not match and misses rows that do.
+
+Call `setData` again after any change. The option changes nothing for the one-shot `search()`, for data of fewer than 1 024 rows, or for keys whose values do not repeat. The React hooks pass it through.
 
 ### Searching only some rows — `within` and `canNarrow`
 

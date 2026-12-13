@@ -1,11 +1,21 @@
 {
-  "title": ["Same 100,000 rows. Same queries.", "Promise the rows stay put: 9.4 ms becomes 4.8."],
+  "title": ["Same 100,000 rows. Same queries.", "Promise the rows stay put: 9.2 ms becomes 4.8."],
   "unit": "ms per warm search (lower is better)",
   "bars": [
-    { "label": "default", "value": 9.4, "role": "before", "cost": "edits in place are seen" },
-    { "label": "immutableData: true", "value": 4.8, "role": "after", "cost": "edits wait for setData" }
+    {
+      "label": "default",
+      "value": 9.2,
+      "role": "before",
+      "cost": "changes in place are seen"
+    },
+    {
+      "label": "immutableData: true",
+      "value": 4.8,
+      "role": "after",
+      "cost": "wrong results after a change in place"
+    }
   ],
-  "alt": "Bar chart: a warm fuzzyMode 'word' search over 100,000 rows × 4 keys of repeating values takes 9.4 ms by default and 4.8 ms with immutableData: true. By default a row edited in place is seen at once; with the option it is seen after the next setData.",
+  "alt": "Bar chart: a warm fuzzyMode 'word' search over 100,000 rows × 4 keys of repeating values takes 9.2 ms by default and 4.8 ms with immutableData: true. By default a row changed in place is seen at once; with the option, results are wrong after a change in place until the next setData.",
   "setup": "word mode · 100k rows × 4 keys · Node 26.13 · M4 Pro",
   "measured": "2026-12-13",
   "source": "bench/results/2026-12-13-immutable-data.json",

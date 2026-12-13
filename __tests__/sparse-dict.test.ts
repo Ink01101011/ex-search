@@ -57,7 +57,18 @@ describe('column dictionaries are judged by the rows present (#30)', () => {
     expect(dictsOf(engine)).toBeNull();
   });
 
-  it('keeps dictionaries when at least half of the slots hold a row', () => {
+  it('keeps dictionaries when at least one slot in eight holds a row', () => {
+    const data = Array.from({ length: 16384 }, (_, j) => (j % 8 ? null : { a: 'active', b: `v${j % 100}` })) as Row[];
+    const engine = new ExSearch<Row>({ keys: KEYS }).setData(data);
+    expect(engine.searchWithRows('v12')).toEqual(searchWithRows(data, 'v12', { keys: KEYS }));
+    expect(dictsOf(engine)![0]!.texts).toEqual(['active']);
+    data[0] = null as unknown as Row; // one row fewer than one in eight
+    engine.setData(data);
+    expect(engine.searchWithRows('v12')).toEqual(searchWithRows(data, 'v12', { keys: KEYS }));
+    expect(dictsOf(engine)).toBeNull();
+  });
+
+  it('keeps dictionaries when half of the slots hold a row', () => {
     const data = Array.from({ length: 4096 }, (_, j) => (j % 2 ? null : { a: 'active', b: `v${j % 100}` })) as Row[];
     const engine = new ExSearch<Row>({ keys: KEYS }).setData(data);
     expect(engine.searchWithRows('v12')).toEqual(searchWithRows(data, 'v12', { keys: KEYS }));

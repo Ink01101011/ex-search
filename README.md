@@ -79,7 +79,13 @@ pnpm add ex-search exsorted
 yarn add ex-search exsorted
 ```
 
-`exsorted` does the ranking sort and is a required peer dependency. `react` (for `ex-search/react`) and `ex-flow` are optional peers. Node.js 18 and above; any browser with ES2020; ESM and CommonJS; TypeScript 5.0 and above.
+`exsorted` does the sorting and is a required peer dependency: the root and `ex-search/react` entries import it when they load. `react` and `ex-flow` are optional peers. None of them is bundled, and `ex-search/precision` and `ex-search/types` load without any peer installed. Node.js 18 and above; any browser with ES2020; ESM and CommonJS; TypeScript 5.0 and above.
+
+| Peer       | Version                | Needed for                                   |
+| ---------- | ---------------------- | -------------------------------------------- |
+| `exsorted` | `^1.1.0`               | Always (sorting)                             |
+| `react`    | `^18.2.0` or `^19.0.0` | Optional: the `ex-search/react` hooks        |
+| `ex-flow`  | `^1.0.4`               | Optional: only when you pipe results into it |
 
 </details>
 
@@ -108,7 +114,7 @@ Set `useWorker: true` and call `searchAsync()`: scoring runs in a Web Worker and
 | Without ex-search                                                           | With ex-search                                                                                      |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `includes()` finds nothing when one letter is wrong                         | The fuzzy check still finds the row; `fuzzyMode: 'word'` finds a typo inside a multi-word value     |
-| Matches come back in the order of the data, so the best one can be anywhere | Each row has a score from 0 to 1 and the list is sorted by it                                       |
+| Matches come back in the order of the data, so the best one can be anywhere | Each row has a score (0 to 1 with weights up to 1) and the list is sorted by it                     |
 | A hit in a note counts as much as a hit in the name                         | Each field has a weight, and `fieldMatches` says which field matched and how                        |
 | Searching a large list on every keystroke freezes the page                  | Scoring can run in a Web Worker, and `within` scores only the rows the previous keystroke had found |
 
@@ -118,8 +124,8 @@ Set `useWorker: true` and call `searchAsync()`: scoring runs in a Web Worker and
 - **Typo tolerance you control:** `fuzzyMaxDistance` sets how many edits count as a match, and `0` turns the fuzzy check off.
 - **Results that explain themselves:** every result carries `score` and, per field, the check that matched and its score.
 - **Built for a search box:** create a searcher once, call `search()` on every keystroke, narrow with `within` when `canNarrow` says it is exact.
-- **Repeated values are scored once:** a status, city or category column costs one check per distinct value. `immutableData: true` skips reading those columns again.
-- **Small and typed:** no bundled dependencies, ESM and CommonJS, full TypeScript generics, tree-shakeable entries.
+- **Repeated values are scored once:** with a reusable searcher over 1,024 rows or more, a status, city or category column costs one check per distinct value. `immutableData: true` skips reading those columns again.
+- **Small and typed:** no bundled dependencies, ESM and CommonJS, full TypeScript generics with no `any` in the public API, tree-shakeable entries.
 
 ## Reference
 
@@ -132,16 +138,16 @@ Set `useWorker: true` and call `searchAsync()`: scoring runs in a Web Worker and
 | `exponentialSearch`, `fibonacciSearch`, `interpolationSearch` | Exact lookup in an already sorted array (`ex-search/precision`)          |
 | `useExSearch`, `useExSearchAsync`                             | React hooks (`ex-search/react`)                                          |
 
-| Config             | Default   | What it does                                                       |
-| ------------------ | --------- | ------------------------------------------------------------------ |
-| `keys`             | required  | The fields to search and the weight (0 to 1) of each               |
-| `threshold`        | `0.3`     | Lowest score a row may have and still be returned                  |
-| `fuzzyMaxDistance` | `3`       | Edits a typo may be away; `0` turns fuzzy matching off             |
-| `fuzzyMode`        | `'value'` | `'word'` also compares the query with each word of a value         |
-| `caseSensitive`    | `false`   | Compare with case                                                  |
-| `sortAlgorithm`    | `'radix'` | `'tim'` keeps the data order among equal scores                    |
-| `useWorker`        | `false`   | `searchAsync()` scores in a Web Worker                             |
-| `immutableData`    | `false`   | Promise that rows are not changed in place between `setData` calls |
+| Config             | Default   | What it does                                                        |
+| ------------------ | --------- | ------------------------------------------------------------------- |
+| `keys`             | required  | The fields to search and the weight of each (use 0 to 1)            |
+| `threshold`        | `0.3`     | Lowest score a row may have and still be returned                   |
+| `fuzzyMaxDistance` | `3`       | Edits a typo may be away; `0` turns fuzzy matching off              |
+| `fuzzyMode`        | `'value'` | `'word'` also compares the query with each word of a value          |
+| `caseSensitive`    | `false`   | Compare with case                                                   |
+| `sortAlgorithm`    | `'radix'` | Which exsorted sort ranks the results; the order is the same        |
+| `useWorker`        | `false`   | `searchAsync()` scores in a Web Worker                              |
+| `immutableData`    | `false`   | Promise that rows are not changed, added, removed or moved in place |
 
 Full signatures and types are in [docs/api.md](https://github.com/Ink01101011/ex-search/blob/main/docs/api.md).
 

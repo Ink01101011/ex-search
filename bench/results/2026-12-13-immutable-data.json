@@ -14,22 +14,22 @@
   },
   "results": {
     "word.fewHits": {
-      "immutableDataOffMs": 9.4,
+      "immutableDataOffMs": 9.2,
       "immutableDataOnMs": 4.8,
       "meanHitsPerQuery": 3981
     },
     "word.manyHits": {
-      "immutableDataOffMs": 11.9,
-      "immutableDataOnMs": 6.5,
+      "immutableDataOffMs": 11.8,
+      "immutableDataOnMs": 6.4,
       "meanHitsPerQuery": 15159
     },
     "value.fewHits": {
-      "immutableDataOffMs": 7,
+      "immutableDataOffMs": 6.9,
       "immutableDataOnMs": 2.9,
       "meanHitsPerQuery": 0
     },
     "value.manyHits": {
-      "immutableDataOffMs": 10.3,
+      "immutableDataOffMs": 10.4,
       "immutableDataOnMs": 4.8,
       "meanHitsPerQuery": 9080
     }
